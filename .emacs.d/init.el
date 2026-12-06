@@ -9249,7 +9249,8 @@ work.  You need to enter full path while importing by yourself."
 
   (add-hook 'clojure-mode-hook 'hs-minor-mode)
   (add-hook 'clojure-mode-hook 'aggressive-indent-mode)
-  (add-to-list 'outli-heading-config '(clojure-mode ";;" ?\; t))
+  (with-eval-after-load 'outli
+    (add-to-list 'outli-heading-config '(clojure-mode ";;" ?\; t)))
 
   ;; `compojure' indent
   (define-clojure-indent
