@@ -4429,11 +4429,13 @@ NOTE: Use \"rsync --version\" > 3 or something like that."
 
 ;;;;; tramp
 
-(setq tramp-default-method "ssh")
-(setq tramp-verbose 2)
-;; ^ Only show errors and warnings
-(setq vc-handled-backends '(Git))
-;; ^ Only try to handle git, this speeds up things a little bit
+(with-eval-after-load 'tramp
+  (setq tramp-default-method "ssh")
+  (setq tramp-verbose 2)
+  (setq vc-handled-backends '(Git))
+  ;; Fix for https://debbugs.gnu.org/82170
+  ;; FIXME: Following can be removed after Emacs 31.2
+  (add-to-list 'tramp-remote-process-environment "QUOTING_STYLE=literal"))
 
 ;;;;; eww -- web browser
 
