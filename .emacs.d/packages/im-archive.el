@@ -162,7 +162,7 @@ is called with a symbol/string indicating the failure."
   (let* ((command
           (format
            "%s --filename-replacement-character='-' %s %s \"%s\" \"%s\""
-           (im-ensure-binary "deno run -A npm:single-file-cli" :installer "Install deno and thats it.")
+           (im-ensure-binary "deno run -A npm:single-file-cli" :package "deno")
            (format "--browser-executable-path=%s" (shell-quote-argument im-archive-chromium-path))
            ;; (if (eq backend 'firefox)
            ;;     "--back-end=webdriver-gecko"
@@ -193,7 +193,7 @@ is called with a symbol/string indicating the failure."
          (when tidy
            (shell-command
             (format "%s -q -w 120 -m '%s'"
-                    (im-ensure-binary "tidy")
+                    (im-ensure-binary "tidy" :package "tidy")
                     created-file)))
          (and on-finish (funcall on-finish created-file))))
      :on-fail

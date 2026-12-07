@@ -165,26 +165,37 @@ if nil.  If the platform key is absent, falls back to :rest."
        (setq port-in-use t)))
     port-in-use))
 
-(cl-defun im-ensure-binary (command &key package installer)
-  "Ensures that the binary COMMAND is installed.
-If not, alerts the user and copies the installation instructions
-to the kill ring.
+(declare-function system-packages-install "system-packages" (pack &optional args))
 
-COMMAND can be a string or a list.  If it's a string, it will be
-split and the first element will be used as the binary name.  If
-it's a list, the first element will be used as the binary name."
+(cl-defun im-ensure-binary (command &key package installer instructions)
+  "Return COMMAND if its binary is available.
+COMMAND can be a string or a list; its first word or element is the
+binary name.  PACKAGE defaults to that name.
+
+If the binary is missing, offer to install PACKAGE with
+`system-packages-install' and quit the current command so it can be
+retried after installation.  If INSTALLER is supplied, copy it with
+PACKAGE appended and ask the user to run it manually instead.
+Use INSTRUCTIONS to display manual installation advice."
   (let ((binary (cond
-                 ((stringp command) (car (split-string command " ")))
+                 ((stringp command) (car (split-string command)))
                  ((listp command) (car command))
                  (t (error ">> Invalid command: '%s'" command)))))
-    (if (not (executable-find binary))
-        (let* ((installer (or installer
-                              (im-when-on :darwin "brew install" :linux "pacman -S")))
-               (package (or package binary))
-               (install-cmd (format "%s %s" installer package)))
-          (kill-new install-cmd)
-          (error (format "Binary '%s' not found. Do `%s'" binary install-cmd)))
-      command)))
+    (unless (executable-find binary)
+      (let ((package (or package binary)))
+        (cond
+         (instructions
+          (user-error "Binary '%s' not found.  %s" binary instructions))
+         (installer
+          (let ((install-cmd (format "%s %s" installer (shell-quote-argument package))))
+            (kill-new install-cmd)
+            (user-error "Binary '%s' not found.  Run `%s' (copied to kill ring)" binary install-cmd)))
+         ((and (not noninteractive)
+               (y-or-n-p (format "Binary '%s' not found.  Install '%s'? " binary package)))
+          (system-packages-install package)
+          (signal 'quit (list (format "Installing '%s'.  Retry when installation finishes" package))))
+         (t (user-error "Binary '%s' not found" binary)))))
+    command))
 
 (defun im-screen-sharing-now? ()
   "Check if screen is being shared by Zoom or Google Chrome.
@@ -601,21 +612,34 @@ When called interactively, CONTENT selected region or given string."
   (split-window-right)
   (other-window 1))
 
-(defun im-kill-this-buffer ()
+(defun im-kill-this-buffer (&optional force)
   "Kill current buffer.
 Function `kill-this-buffer' does not work reliably.  See
 documentation of it.
 
+With prefix arg (non-nil FORCE) it force-kills the buffer.
+
 This also calls `im-quit' if the current buffer is the last buffer in
-the windows buffer history."
-  (interactive)
+the windows buffer history."  (interactive "P")
   (let ((buff (current-buffer)))
     (when (null (window-prev-buffers))
-      (condition-case err
+      (condition-case nil
           (im-quit)
-        (user-error
-         (kill-buffer buff))))
-    (kill-buffer buff)))
+        (user-error nil)))
+    (when (buffer-live-p buff)
+      (if force
+          (with-current-buffer buff
+            (let ((kill-buffer-query-functions nil)
+                  (kill-buffer-hook nil)
+                  (was-modified (buffer-modified-p)))
+              (unwind-protect
+                  (progn
+                    (set-buffer-modified-p nil)
+                    (kill-buffer buff))
+                (when (buffer-live-p buff)
+                  (with-current-buffer buff
+                    (set-buffer-modified-p was-modified))))))
+        (kill-buffer buff)))))
 
 (defun im-add-to-path (path)
   "Add given PATH to PATH variable.

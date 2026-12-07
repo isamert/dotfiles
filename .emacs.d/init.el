@@ -166,6 +166,14 @@
   :init (gcmh-mode 1)
   :diminish)
 
+;;;;;; use-package extensions
+
+;; See (use-package)use-package-ensure-system-package.
+
+(use-package use-package-ensure-system-package)
+(use-package system-packages :ensure (:wait t))
+(require 'use-package-ensure-system-package)
+
 ;;;;; Load path
 
 (defconst im-load-path (expand-file-name "~/.emacs.d/load/")
@@ -8352,15 +8360,11 @@ the commit buffer."
 
 (use-package dumb-jump
   :defer t
+  :ensure-system-package ((ag . the_silver_searcher)
+                          (rg . ripgrep))
   :init
   (add-hook 'xref-backend-functions #'dumb-jump-xref-activate 80)
   :config
-  ;; ag is supported by nearly every rule but rg is not.
-  ;; also see: https://github.com/jacktasia/dumb-jump/issues/376
-  (setq dumb-jump-force-searcher 'ag)
-  (setq dumb-jump-ignore-context nil)
-  (setq dumb-jump-fallback-search t)
-
   (remove-hook 'xref-backend-functions #'etags--xref-backend))
 
 (use-package hl-todo
@@ -12873,7 +12877,7 @@ Asks for STATUS if called interactively."
                :linux
                (format
                 "%s setvcp 0x60 %s"
-                (im-ensure-binary "ddcutil" :package "ddcutil" :installer "See index.org")
+                (im-ensure-binary "ddcutil" :instructions "See index.org")
                 target)
                :darwin
                (format
