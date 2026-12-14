@@ -2196,19 +2196,38 @@ Based on: https://xenodium.com/emacs-dwim-do-what-i-mean/"
 
 (defun im-org-attach-image-from-clipboard (&optional file-path)
   "Attach the image in the clipboard into your org-buffer.
-This function saves the image file into the FILE-PATH or if it's
-not provided then it saves the image into ~/.cache."
-  (interactive
-   (list
-    (read-file-name
-     "Save file to (leave empty to create a temp file): "
-     nil nil nil (im-org-suggest-filename nil ".png"))))
-  (let ((file (if (and file-path (not (string-empty-p file-path)))
-                  (file-relative-name file-path)
-                (expand-file-name (make-temp-file "~/.cache/org_temp_image_" nil ".png")))))
-    (if (im-save-clipboard-image-to-file file)
-        (insert (format "#+ATTR_ORG: :width 400\n[[file:%s]]" file))
-      (user-error "Saving file failed!"))))
+Save to FILE-PATH, or keep the image in ~/.cache if nil or empty.
+Canceling the prompt discards the captured image."
+  (interactive (list 'prompt))
+  (unless (im-clipboard-contains-image-p)
+    (user-error "No image on the clipboard"))
+  ;; Save immediately before showing the prompt so that any operation
+  ;; that may alter the clipboard during the prompt does not cause us
+  ;; to loose the image
+  (make-directory "~/.cache" t)
+  (let ((temp (make-temp-file (expand-file-name "~/.cache/org_temp_image_") nil ".png")))
+    (unwind-protect
+        (progn
+          (unless (and (eq 0 (im-save-clipboard-image-to-file temp))
+                       (> (file-attribute-size (file-attributes temp)) 0))
+            (user-error "Saving clipboard image failed"))
+          (when (eq file-path 'prompt)
+            (setq file-path
+                  (read-file-name
+                   "Save file to (leave empty to keep in cache): "
+                   nil nil nil (im-org-suggest-filename nil ".png"))))
+          (let ((file (if (or (null file-path) (string-empty-p file-path)
+                              (equal file-path default-directory))
+                          temp
+                        (file-relative-name file-path))))
+            (unless (equal file temp)
+              (when (file-directory-p file)
+                (user-error "Expected a file name, not a directory"))
+              (rename-file temp file 0)
+              (setq temp nil))
+            (insert (format "#+ATTR_ORG: :width 400\n[[file:%s]]" file))
+            (setq temp nil)))
+      (when temp (delete-file temp)))))
 
 (defun im-org-make-link-string (url)
   "Like `org-make-link-string' but fetch URL and extract the title automatically.
