@@ -985,12 +985,14 @@ purposefully bound a key to."
   :after evil
   :diminish (evil-collection-unimpaired-mode)
   :custom
+  ;; Let Emacs translate <return> to RET so links and buttons can handle it.
+  (evil-collection-binding-overrides '((action :key ("RET"))))
   (evil-collection-want-unimpaired-p t)
   (evil-collection-unimpaired-want-repeat-mode-integration t)
   :config
   (delq 'outline evil-collection-mode-list)
   (delq 'diff-mode evil-collection-mode-list)
-  (delq 'notmuch-mode evil-collection-mode-list)
+  (delq 'notmuch evil-collection-mode-list)
   (evil-collection-init)
   (add-hook 'evil-collection-unimpaired-mode-hook #'evil-normalize-keymaps)
   ;; ^ Otherwise it does not properly work and I am unable to understand why.
@@ -6634,8 +6636,6 @@ SORT should be nil to disable sorting."
   (:states '(normal visual)
    "gm" #'separedit)
   (:keymaps 'minibuffer-mode-map
-   "C-i" #'separedit
-   "M-r" #'separedit
    "M-i" #'separedit)
   :config
   (setq separedit-default-mode 'md-ts-mode)
@@ -7202,6 +7202,8 @@ If SHELL-BUFFER is nil, use the current buffer."
 (use-package whisper
   :ensure (:host github :repo "natrys/whisper.el")
   :general
+  (:states '(normal visual)
+   "M-r" #'separedit)
   (im-leader
     "er" #'whisper-run)
   :config
@@ -7550,6 +7552,8 @@ If SHELL-BUFFER is nil, use the current buffer."
 (use-package notmuch
   :custom
   (notmuch-show-logo nil)
+  (notmuch-tree-outline-enabled t)
+  (notmuch-tree-outline-visibility nil)
   (notmuch-hello-auto-refresh t)
   (notmuch-show-all-tags-list t)
   (notmuch-show-empty-saved-searches t)
@@ -7590,17 +7594,60 @@ If SHELL-BUFFER is nil, use the current buffer."
     "gS" #'notmuch-tree
     "o" #'notmuch-search-show-thread
     "d" #'im-notmuch-toggle-delete)
-  (general-def :keymaps 'notmuch-show-mode-map :states 'normal
-    "RET" #'im-open-thing-at-point
-    "o" #'notmuch-show-view-part
-    "O" #'notmuch-show-save-part)
   ;; I use the s key for another thing
   (evil-collection-define-key 'normal 'notmuch-common-keymap
     "s" nil
     "S" nil)
-  ;; Fix RET on notmuch-show-mode
-  (evil-collection-bind 'notmuch-show-mode-map
-                        'action 'im-open-thing-at-point)
+
+  (defun im-notmuch-show-collapse-all ()
+    (interactive)
+    (let ((current-prefix-arg '(4)))
+      (notmuch-show-open-or-close-all)))
+
+  (defun im-notmuch-show-toggle-all ()
+    "Collapse the thread if any message is open, otherwise expand it."
+    (interactive)
+    (if (catch 'open
+          (notmuch-show-mapc (lambda ()
+                               (when (notmuch-show-message-visible-p)
+                                 (throw 'open t))))
+          nil)
+        (im-notmuch-show-collapse-all)
+      (notmuch-show-open-or-close-all)))
+
+  (general-def :keymaps 'notmuch-show-mode-map :states 'normal
+    "<return>" nil
+    "TAB" #'notmuch-show-toggle-message
+    "<tab>" #'notmuch-show-toggle-message
+    "<backtab>" #'im-notmuch-show-toggle-all
+    "za" #'notmuch-show-toggle-message
+    "zm" #'im-notmuch-show-collapse-all
+    "zr" #'notmuch-show-open-or-close-all
+    "o" #'notmuch-show-view-part
+    "O" #'notmuch-show-save-part)
+
+  (defun im-notmuch-tree-collapse-all ()
+    "Keep only thread roots visible.  Every message is an outline heading."
+    (interactive)
+    (outline-hide-sublevels 1)
+    (when (invisible-p (line-beginning-position))
+      (outline-back-to-heading)))
+
+  (defun im-notmuch-tree-toggle-all ()
+    "Reveal folded replies, or collapse all threads if none are folded."
+    (interactive)
+    (if (seq-some (lambda (ov) (eq (overlay-get ov 'invisible) 'outline))
+                  (overlays-in (point-min) (point-max)))
+        (outline-show-all)
+      (im-notmuch-tree-collapse-all)))
+
+  (general-def :keymaps 'notmuch-tree-mode-map :states 'normal
+    "TAB" #'outline-cycle
+    "<tab>" #'outline-cycle
+    "<backtab>" #'im-notmuch-tree-toggle-all
+    "za" #'outline-cycle
+    "zm" #'im-notmuch-tree-collapse-all
+    "zr" #'outline-show-all)
 
   (defun im-notmuch-search-header ()
     (setq-local
