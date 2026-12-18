@@ -5000,7 +5000,7 @@ empty string."
 ;; - =M-w= copy the current candidate intelligently (im-vertico-save).
 ;; - =M-q= avy-like select and act.
 ;; - =M-q= avy-like select and act.
-;; - =M-r= separaedit
+;; - =M-i= separaedit
 ;; - =M-d= insert directory (consult-dir)
 ;; - =M-g= vertico multigrid
 ;; - =M-c= vertico-select (and act with M-A on selected)
@@ -7202,31 +7202,48 @@ If SHELL-BUFFER is nil, use the current buffer."
 (use-package whisper
   :ensure (:host github :repo "natrys/whisper.el")
   :general
-  (:states '(normal visual)
-   "M-r" #'separedit)
+  (:states '(normal visual insert)
+   "M-r" #'whisper-run)
   (im-leader
     "er" #'whisper-run)
   :config
   (setq whisper-use-threads 8)
-  (setq whisper-model "small"))
+  (setq whisper-model "small.en")
+  (setq whisper-language "en")
+  (setq whisper-translate nil))
 
-(define-advice whisper-run (:before (&rest _) set-microphone)
-  (unless whisper--ffmpeg-input-device
+(use-package im-whisper-stream
+  :ensure nil
+  :commands im-whisper-stream-toggle
+  :general
+  (:states '(normal visual insert)
+   "M-R" #'im-whisper-stream-toggle)
+  :init
+  (setq im-whisper-stream-model nil) ; Inherit `whisper-model'.
+  (setq im-whisper-stream-initial-prompt "Emacs, Lisp, Elisp, Python, Java."))
+
+(defun im-whisper-ensure-microphone (&rest _)
+  (when (and (equal whisper--ffmpeg-input-format "avfoundation")
+             (not whisper--ffmpeg-input-device))
     (im-whisper-select-microphone)))
+
+(advice-add 'whisper-run :before #'im-whisper-ensure-microphone)
+(advice-add 'im-whisper-stream--start :before #'im-whisper-ensure-microphone)
 
 (defun im-whisper-select-microphone ()
   (interactive)
-  (setq
-   whisper--ffmpeg-input-device
-   (->>
-    (im-output-select
-     :prompt "Select mic: "
-     :cmd "/opt/homebrew/bin/ffmpeg -f avfoundation -list_devices true -i ''"
-     :keep-order t
-     :filter (s-prefix? "[AVFound" it))
-    (s-match "\\[\\([0-9]+\\)\\]")
-    (nth 1)
-    (s-prepend ":"))))
+  (when (eq system-type 'darwin)
+    (setq
+     whisper--ffmpeg-input-device
+     (->>
+      (im-output-select
+       :prompt "Select mic: "
+       :cmd "/opt/homebrew/bin/ffmpeg -f avfoundation -list_devices true -i ''"
+       :keep-order t
+       :filter (s-prefix? "[AVFound" it))
+      (s-match "\\[\\([0-9]+\\)\\]")
+      (nth 1)
+      (s-prepend ":")))))
 
 ;;;;; osm -- OpenStreetMaps in Emacs
 
