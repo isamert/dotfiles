@@ -170,7 +170,6 @@
 
 ;; See (use-package)use-package-ensure-system-package.
 
-(use-package use-package-ensure-system-package)
 (use-package system-packages :ensure (:wait t))
 (require 'use-package-ensure-system-package)
 
@@ -6993,7 +6992,8 @@ If SHELL-BUFFER is nil, use the current buffer."
       .
       (:provider ,(ellm-make-codex-provider)
        :small-model "gpt-5-nano"
-       :models ("gpt-6.2-sol"
+       :models ("gpt-6.3-astra"
+                "gpt-6.2-sol"
                 "gpt-6.2-astra"
                 "gpt-6.1-sol"
                 "gpt-6-sol"
