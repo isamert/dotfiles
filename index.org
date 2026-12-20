@@ -2408,6 +2408,130 @@ ytdl_opt3=-N 5
 
 *** mpv-mpris :plugin:
 Just install the mpv-mpris package from your distros package manager. This integrates mpv with system media keys and system media player.
+
+** yt-dlp
+I use the upstream stable build so I don't have to wait for Arch to package fixes. Run ~yt-dl-updater~ instead of ~yt-dlp -U~ to verify the signature on the checksums before installing ~yt-dlp_linux~ as =~/.local/bin/yt-dlp=.
+
+*** One-time setup
+Install ~curl~, ~gnupg~ and ~libnotify~. Download the signing key once:
+
+#+begin_src bash :tangle no
+mkdir -p ~/.local/share/yt-dlp-updater
+curl -fsSL https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/public.key \
+    -o ~/.local/share/yt-dlp-updater/public.key
+gpg --show-keys --with-fingerprint ~/.local/share/yt-dlp-updater/public.key
+#+end_src
+
+Check the fingerprint against an independently trusted source before creating the keyring. Don't refresh the key as part of the update.
+
+#+begin_src bash :tangle no
+gpg --dearmor --output ~/.local/share/yt-dlp-updater/trustedkeys.gpg \
+    ~/.local/share/yt-dlp-updater/public.key
+#+end_src
+
+*** Updater
+
+#+begin_src bash :tangle (when-linux "~/.bin/yt-dl-updater") :tangle-mode (identity #o755)
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE="https://github.com/yt-dlp/yt-dlp/releases/latest/download"
+KEYRING="$HOME/.local/share/yt-dlp-updater/trustedkeys.gpg"
+DEST="$HOME/.local/bin/yt-dlp"
+
+TMP=''
+stage='Preparing update'
+finish() {
+    local status=$?
+    cd / || :
+    if [[ -n "$TMP" ]]; then
+        if ! rm -rf -- "$TMP" && (( status == 0 )); then
+            stage='Cleaning up update files'
+            status=1
+        fi
+    fi
+    if (( status != 0 )); then
+        notify-send -u critical -a yt-dlp 'yt-dlp update failed' \
+            "$stage (exit $status)" || echo 'Could not send desktop notification' >&2
+    fi
+    exit "$status"
+}
+trap finish EXIT
+
+step() {
+    stage=$1
+    echo "$stage..."
+}
+
+mkdir -p "$(dirname "$DEST")"
+
+TMP=$(mktemp -d "$HOME/.local/bin/.yt-dlp-update.XXXXXX")
+cd "$TMP"
+
+download() {
+    curl -fsSL --retry 3 "$BASE/$1" -o "$1"
+}
+
+step "Downloading checksums and signature"
+download SHA2-256SUMS
+download SHA2-256SUMS.sig
+
+step "Verifying GPG signature"
+gpgv --keyring "$KEYRING" SHA2-256SUMS.sig SHA2-256SUMS
+
+step "Finding Linux checksum"
+grep -E '^[0-9a-fA-F]{64} [ *]yt-dlp_linux$' \
+    SHA2-256SUMS > checksum
+
+if [[ -f "$DEST" ]] &&
+    [[ "$(sha256sum "$DEST" | cut -d' ' -f1)" == "$(cut -d' ' -f1 checksum)" ]]; then
+    echo "yt-dlp is already up to date."
+    exit 0
+fi
+
+step "Downloading yt-dlp"
+download yt-dlp_linux
+
+step "Verifying checksum"
+sha256sum --check checksum
+
+step "Installing verified binary"
+chmod 755 yt-dlp_linux
+mv -T yt-dlp_linux "$DEST"
+
+echo "yt-dlp updated successfully."
+#+end_src
+
+*** Daily updates
+After tangling, enable the timer to check daily, including missed runs. Check ~journalctl --user -u yt-dlp-update.service~ for details.
+
+#+begin_src bash :tangle no
+systemctl --user daemon-reload
+systemctl --user enable --now yt-dlp-update.timer
+#+end_src
+
+#+begin_src conf :tangle (when-linux "~/.config/systemd/user/yt-dlp-update.service")
+[Unit]
+Description=Update yt-dlp with GPG verification
+
+[Service]
+Type=oneshot
+ExecStart=%h/.bin/yt-dl-updater
+#+end_src
+
+#+begin_src conf :tangle (when-linux "~/.config/systemd/user/yt-dlp-update.timer")
+[Unit]
+Description=Check for yt-dlp updates daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target
+#+end_src
+
 * Editors
 ** Neovim
 I had a fat neovim configuration at past but I don't use vim anymore. This is just the minimal configuration I've started maintaining
