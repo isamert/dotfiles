@@ -4178,6 +4178,10 @@ NOTE: Use \"rsync --version\" > 3 or something like that."
   ;; Discard other holiday definitions and use these only
   (setq calendar-holidays (append im-holidays-dutch-holidays im-holidays-turkish-holidays)))
 
+(use-package im-calendar-preview
+  :ensure `(:repo ,im-packages-path :files ("im-calendar-preview.el"))
+  :hook (calendar-mode . im-calendar-preview-mode))
+
 (use-package diary-lib
   :ensure nil
   :defer t
